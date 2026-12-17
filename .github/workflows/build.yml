@@ -1,1 +1,331 @@
 
+name: Build Android APK
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Generate Android Project
+        run: |
+          mkdir -p app/src/main/java/com/example/adfreeplayer app/src/main/res/layout
+
+          cat << 'EOF' > settings.gradle.kts
+          pluginManagement {
+              repositories {
+                  google()
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
+          }
+          dependencyResolutionManagement {
+              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+              repositories {
+                  google()
+                  mavenCentral()
+                  maven { url = uri("https://jitpack.io") }
+              }
+          }
+          rootProject.name = "AdFreePlayer"
+          include(":app")
+          EOF
+
+          cat << 'EOF' > build.gradle.kts
+          plugins {
+              id("com.android.application") version "8.5.2" apply false
+              id("org.jetbrains.kotlin.android") version "1.9.24" apply false
+          }
+          EOF
+
+          cat << 'EOF' > gradle.properties
+          org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8
+          android.useAndroidX=true
+          android.nonTransitiveRClass=true
+          EOF
+
+          cat << 'EOF' > app/build.gradle.kts
+          plugins {
+              id("com.android.application")
+              id("org.jetbrains.kotlin.android")
+          }
+
+          android {
+              namespace = "com.example.adfreeplayer"
+              compileSdk = 34
+
+              defaultConfig {
+                  applicationId = "com.example.adfreeplayer"
+                  minSdk = 24
+                  targetSdk = 34
+                  versionCode = 1
+                  versionName = "1.0"
+
+                  ndk {
+                      abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+                  }
+              }
+
+              buildTypes {
+                  release {
+                      isMinifyEnabled = false
+                  }
+              }
+
+              compileOptions {
+                  sourceCompatibility = JavaVersion.VERSION_17
+                  targetCompatibility = JavaVersion.VERSION_17
+              }
+              kotlinOptions {
+                  jvmTarget = "17"
+              }
+              packaging {
+                  jniLibs {
+                      useLegacyPackaging = true
+                  }
+              }
+          }
+
+          dependencies {
+              implementation("androidx.appcompat:appcompat:1.7.0")
+              implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.4")
+              implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
+              implementation("io.github.junkfood02.youtubedl-android:library:0.17.2")
+              implementation("androidx.media3:media3-exoplayer:1.4.1")
+              implementation("androidx.media3:media3-ui:1.4.1")
+          }
+          EOF
+
+          cat << 'EOF' > app/src/main/AndroidManifest.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+              <uses-permission android:name="android.permission.INTERNET" />
+
+              <application
+                  android:name=".App"
+                  android:allowBackup="true"
+                  android:extractNativeLibs="true"
+                  android:label="AdFree Player"
+                  android:theme="@style/Theme.AppCompat.NoActionBar">
+
+                  <activity
+                      android:name=".MainActivity"
+                      android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
+                      android:exported="true">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+              </application>
+          </manifest>
+          EOF
+
+          cat << 'EOF' > app/src/main/res/layout/activity_main.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+              android:layout_width="match_parent"
+              android:layout_height="match_parent"
+              android:background="#0E171E"
+              android:orientation="vertical"
+              android:padding="12dp">
+
+              <LinearLayout
+                  android:layout_width="match_parent"
+                  android:layout_height="wrap_content"
+                  android:orientation="horizontal">
+
+                  <EditText
+                      android:id="@+id/urlInput"
+                      android:layout_width="0dp"
+                      android:layout_height="48dp"
+                      android:layout_weight="1"
+                      android:hint="YouTube 링크 입력"
+                      android:imeOptions="actionGo"
+                      android:inputType="textUri"
+                      android:singleLine="true"
+                      android:textColor="#FFFFFF"
+                      android:textColorHint="#88A0B0" />
+
+                  <Button
+                      android:id="@+id/playBtn"
+                      android:layout_width="wrap_content"
+                      android:layout_height="48dp"
+                      android:text="재생" />
+              </LinearLayout>
+
+              <TextView
+                  android:id="@+id/statusText"
+                  android:layout_width="match_parent"
+                  android:layout_height="wrap_content"
+                  android:paddingVertical="8dp"
+                  android:text="준비 완료"
+                  android:textColor="#72EDCA"
+                  android:textSize="14sp" />
+
+              <androidx.media3.ui.PlayerView
+                  android:id="@+id/playerView"
+                  android:layout_width="match_parent"
+                  android:layout_height="0dp"
+                  android:layout_weight="1"
+                  android:background="#000000" />
+          </LinearLayout>
+          EOF
+
+          cat << 'EOF' > app/src/main/java/com/example/adfreeplayer/App.kt
+          package com.example.adfreeplayer
+
+          import android.app.Application
+          import android.util.Log
+          import com.yausername.youtubedl_android.YoutubeDL
+
+          class App : Application() {
+              override fun onCreate() {
+                  super.onCreate()
+                  try {
+                      YoutubeDL.getInstance().init(this)
+                  } catch (e: Exception) {
+                      Log.e("AdFreePlayer", "YoutubeDL 초기화 실패", e)
+                  }
+              }
+          }
+          EOF
+
+          cat << 'EOF' > app/src/main/java/com/example/adfreeplayer/MainActivity.kt
+          package com.example.adfreeplayer
+
+          import android.os.Bundle
+          import android.view.inputmethod.EditorInfo
+          import android.widget.Button
+          import android.widget.EditText
+          import android.widget.TextView
+          import androidx.annotation.OptIn
+          import androidx.appcompat.app.AppCompatActivity
+          import androidx.lifecycle.lifecycleScope
+          import androidx.media3.common.MediaItem
+          import androidx.media3.common.util.UnstableApi
+          import androidx.media3.datasource.DefaultHttpDataSource
+          import androidx.media3.exoplayer.DefaultLoadControl
+          import androidx.media3.exoplayer.ExoPlayer
+          import androidx.media3.exoplayer.source.MergingMediaSource
+          import androidx.media3.exoplayer.source.ProgressiveMediaSource
+          import androidx.media3.ui.PlayerView
+          import com.yausername.youtubedl_android.YoutubeDL
+          import com.yausername.youtubedl_android.YoutubeDLRequest
+          import kotlinx.coroutines.Dispatchers
+          import kotlinx.coroutines.launch
+          import kotlinx.coroutines.withContext
+
+          class MainActivity : AppCompatActivity() {
+
+              private lateinit var player: ExoPlayer
+              private lateinit var statusText: TextView
+
+              @OptIn(UnstableApi::class)
+              override fun onCreate(savedInstanceState: Bundle?) {
+                  super.onCreate(savedInstanceState)
+                  setContentView(R.layout.activity_main)
+
+                  val urlInput = findViewById<EditText>(R.id.urlInput)
+                  val playBtn = findViewById<Button>(R.id.playBtn)
+                  val playerView = findViewById<PlayerView>(R.id.playerView)
+                  statusText = findViewById(R.id.statusText)
+
+                  val loadControl = DefaultLoadControl.Builder()
+                      .setBufferDurationsMs(12000, 30000, 500, 1500)
+                      .build()
+
+                  player = ExoPlayer.Builder(this)
+                      .setLoadControl(loadControl)
+                      .build()
+                  playerView.player = player
+
+                  val startPlay = {
+                      val url = urlInput.text.toString().trim()
+                      if (url.isNotEmpty()) extractAndPlay(url)
+                  }
+
+                  playBtn.setOnClickListener { startPlay() }
+                  urlInput.setOnEditorActionListener { _, actionId, _ ->
+                      if (actionId == EditorInfo.IME_ACTION_GO || actionId == EditorInfo.IME_ACTION_DONE) {
+                          startPlay()
+                          true
+                      } else false
+                  }
+              }
+
+              @OptIn(UnstableApi::class)
+              private fun extractAndPlay(youtubeUrl: String) {
+                  statusText.text = "스트림 추출 중..."
+                  lifecycleScope.launch {
+                      try {
+                          val streamUrls = withContext(Dispatchers.IO) {
+                              val request = YoutubeDLRequest(youtubeUrl).apply {
+                                  addOption("--no-playlist")
+                                  addOption("--get-url")
+                                  addOption("-f", "bestvideo[height<=1080][ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best")
+                                  addOption("--extractor-args", "youtube:player_client=android,ios,web")
+                              }
+                              val response = YoutubeDL.getInstance().execute(request)
+                              response.out.trim().lines().filter { it.startsWith("https://") }
+                          }
+
+                          if (streamUrls.isEmpty()) {
+                              statusText.text = "재생 가능한 스트림을 찾지 못했습니다."
+                              return@launch
+                          }
+
+                          val factory = DefaultHttpDataSource.Factory()
+                          val mediaSource = if (streamUrls.size >= 2) {
+                              val videoSource = ProgressiveMediaSource.Factory(factory)
+                                  .createMediaSource(MediaItem.fromUri(streamUrls[0]))
+                              val audioSource = ProgressiveMediaSource.Factory(factory)
+                                  .createMediaSource(MediaItem.fromUri(streamUrls[1]))
+                              MergingMediaSource(true, true, videoSource, audioSource)
+                          } else {
+                              ProgressiveMediaSource.Factory(factory)
+                                  .createMediaSource(MediaItem.fromUri(streamUrls[0]))
+                          }
+
+                          player.setMediaSource(mediaSource)
+                          player.prepare()
+                          player.play()
+                          statusText.text = "재생 중 (${if (streamUrls.size >= 2) "고화질 결합" else "단일 스트림"})"
+
+                      } catch (e: Exception) {
+                          statusText.text = "오류: ${e.localizedMessage}"
+                      }
+                  }
+              }
+
+              override fun onDestroy() {
+                  super.onDestroy()
+                  player.release()
+              }
+          }
+          EOF
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Build Debug APK
+        run: gradle assembleDebug
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: AdFreePlayer-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
